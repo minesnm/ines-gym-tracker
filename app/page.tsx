@@ -434,7 +434,7 @@ export default function GymTracker() {
           {days.map((ts) => {
             const s = stats.get(ts) ?? { total: 0, progress: 0 };
             const isNow = ts === todayTs, future = ts > todayTs;
-            const bg = s.progress > 0 ? "bg-sage-soft" : s.total > 0 ? "bg-sage-soft/40" : "bg-mist";
+            const bg = s.progress > 0 ? "bg-blush-soft" : s.total > 0 ? "bg-sage-soft/60" : "bg-mist";
             const day = new Date(ts).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
             const info = s.total === 0 ? `${day}: rest` : `${day}: ${s.total} logged${s.progress ? `, ${s.progress} improved` : ""}`;
             return (
@@ -449,7 +449,7 @@ export default function GymTracker() {
           })}
         </div>
         <div className="mt-2.5 flex gap-4 text-xs text-ink/70">
-          {[["bg-mist", "Rest"], ["bg-sage-soft/40", "Trained"], ["bg-sage-soft", "Improved"]].map(([bg, label]) => (
+          {[["bg-mist", "Rest"], ["bg-sage-soft/60", "Trained"], ["bg-blush-soft", "Improved"]].map(([bg, label]) => (
             <span key={label} className="flex items-center gap-1.5"><span className={`h-2.5 w-2.5 rounded-[3px] ${bg}`} />{label}</span>
           ))}
         </div>
@@ -670,7 +670,8 @@ export default function GymTracker() {
     if (!selected || !current) return null;
     const { todayRecord, lastRecord } = current;
     const ref = todayRecord ?? lastRecord;
-    const tone = isPR ? "bg-blush-tint" : isProgress ? "bg-sage-tint" : "bg-mist";
+    // Pink always means you got better: solid badge for a new best, soft for beating last time.
+    const tone = isPR || isProgress ? "bg-blush-tint" : "bg-mist";
 
     return (
       <>
@@ -713,7 +714,7 @@ export default function GymTracker() {
             {isPR ? (
               <span className="rounded-full bg-blush px-2.5 py-0.5 text-xs font-medium text-white">New best</span>
             ) : isProgress ? (
-              <span className="rounded-full bg-sage px-2.5 py-0.5 text-xs font-medium text-white">Beats last time</span>
+              <span className="rounded-full bg-blush-soft px-2.5 py-0.5 text-xs font-medium text-ink">Beats last time</span>
             ) : null}
           </div>
           {ref ? (
