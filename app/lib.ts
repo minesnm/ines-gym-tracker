@@ -1,7 +1,8 @@
 // ─── TYPES ────────────────────────────────────────────────────────────────────
 
 export type Category = "upper" | "lower" | "core";
-export type Equipment = "free" | "machine" | "bodyweight";
+// "class" = a group class (e.g. GAP): one weight, no sets or reps.
+export type Equipment = "free" | "machine" | "bodyweight" | "class";
 
 export interface Workout {
   id: string;
@@ -15,13 +16,14 @@ export interface Workout {
 }
 
 export const CATEGORIES: Category[] = ["upper", "lower", "core"];
-export const EQUIPMENT: Equipment[] = ["free", "machine", "bodyweight"];
+export const EQUIPMENT: Equipment[] = ["free", "machine", "bodyweight"]; // gym kinds, for the picker
+export const isClass = (w: { equipment?: string }) => w.equipment === "class";
 
 export const categoryLabel = (c: Category) =>
   c === "upper" ? "Upper body" : c === "lower" ? "Lower body" : "Core";
 
 export const equipmentLabel = (eq: Equipment | string | undefined) =>
-  eq === "machine" ? "Machine" : eq === "bodyweight" ? "Bodyweight" : "Free weights";
+  eq === "machine" ? "Machine" : eq === "bodyweight" ? "Bodyweight" : eq === "class" ? "Class" : "Free weights";
 
 // ─── STORAGE ──────────────────────────────────────────────────────────────────
 // Keys are unchanged from the first version so existing logs keep working.
@@ -111,7 +113,8 @@ export const decimalMark = () => (1.5).toLocaleString().charAt(1) || ".";
 export const formatNumber = (n: number) =>
   n.toLocaleString(undefined, { maximumFractionDigits: 2 });
 
-export const formatSet = (w: Pick<Workout, "weight" | "sets" | "reps">) =>
+export const formatSet = (w: Pick<Workout, "weight" | "sets" | "reps"> & { equipment?: string }) =>
+  isClass(w) ? (w.weight > 0 ? `${formatNumber(w.weight)} kg` : "No weights") :
   `${w.weight > 0 ? `${formatNumber(w.weight)} kg, ` : ""}${w.sets} × ${w.reps}`;
 
 // Accepts "62.5" and "62,5" — iPhones in comma-decimal regions only show a
@@ -186,7 +189,7 @@ export const fromCSV = (text: string): { workouts: Workout[]; notes: Notes } => 
   if (lines.length < 2) return { workouts: [], notes };
   const sep = lines[0].includes(";") ? ";" : ",";
   const asCat = (v: string): Category => (CATEGORIES.includes(v as Category) ? (v as Category) : "lower");
-  const asEq = (v: string): Equipment => (EQUIPMENT.includes(v as Equipment) ? (v as Equipment) : "free");
+  const asEq = (v: string): Equipment => ([...EQUIPMENT, "class"].includes(v) ? (v as Equipment) : "free");
   const workouts = lines.slice(1).flatMap((line) => {
     const p = splitCSVLine(line, sep).map((s) => s.trim());
     if (p.length < 7) return [];

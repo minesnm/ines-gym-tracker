@@ -75,8 +75,20 @@ const IconBodyweight = ({ size = 16 }: IconProps) => svg(size, <>
 export const EquipmentIcon = ({ eq, size = 16 }: { eq?: Equipment | string; size?: number }) => {
   if (eq === "machine") return <IconMachine size={size} />;
   if (eq === "bodyweight") return <IconBodyweight size={size} />;
+  if (eq === "class") return <IconClass size={size} />;
   return <IconFreeWeight size={size} />;
 };
+
+// Two people side by side — a group class.
+export const IconClass = ({ size = 16 }: { size?: number }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75"
+    strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <circle cx="8" cy="7" r="2.5" />
+    <circle cx="16" cy="7" r="2.5" />
+    <path d="M3.5 20v-3.5a4.5 4.5 0 0 1 9 0V20" />
+    <path d="M11.5 20v-3.5a4.5 4.5 0 0 1 9 0V20" />
+  </svg>
+);
 
 // ─── DECIMAL INPUT ────────────────────────────────────────────────────────────
 

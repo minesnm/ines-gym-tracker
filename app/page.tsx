@@ -3,13 +3,13 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   beats, calculateScore, Category, categoryLabel, CATEGORIES, DAY, Equipment, EQUIPMENT,
-  equipmentLabel, formatDate, formatSet, fromCSV, haptic, isToday, loadBackupSnooze, loadHidden,
+  equipmentLabel, formatDate, isClass, formatSet, fromCSV, haptic, isToday, loadBackupSnooze, loadHidden,
   loadHistory, loadLastBackup, loadNotes, normalize, Notes, relativeDay, requestPersistentStorage, shareBackup,
   startOfDay, storeBackupSnooze, storeHidden, storeHistory, storeLastBackup, storeNotes, Workout,
 } from "./lib";
 import {
   DecimalInput, EquipmentIcon, IconBack, IconCheck, IconChevron, IconEye, IconEyeOff, IconHistory,
-  IconPencil, IconPlus, IconSearch, IconTrash, Segmented, Sheet, Stepper, Toast, ToastState,
+  IconClass, IconPencil, IconPlus, IconSearch, IconTrash, Segmented, Sheet, Stepper, Toast, ToastState,
 } from "./ui";
 
 const BACKUP_EVERY = 14 * DAY;
@@ -159,7 +159,14 @@ export default function GymTracker() {
     return { todayRecord, lastRecord, bestBefore, chart };
   }, [selected, historySorted]);
 
-  const draft = { weight: Number(weight) || 0, sets: Number(sets) || 0, reps: Number(reps) || 0 };
+  const classMode = equipment === "class";
+  // Classes keep only a weight; sets and reps are stored as 0.
+  const draft = {
+    weight: Number(weight) || 0,
+    sets: classMode ? 0 : Number(sets) || 0,
+    reps: classMode ? 0 : Number(reps) || 0,
+    equipment,
+  };
   const isPR = !!current && current.bestBefore > 0 && calculateScore(draft.weight, draft.reps) > current.bestBefore;
   const isProgress = !!current?.lastRecord && beats(draft, current.lastRecord);
 
@@ -210,7 +217,7 @@ export default function GymTracker() {
 
   // ─── ACTIONS ────────────────────────────────────────────────────────────────
 
-  const openExercise = (name: string, fresh = false) => {
+  const openExercise = (name: string, fresh = false, asClass = false) => {
     haptic(15);
     const latest = historySorted.find((e) => normalize(e.exercise) === normalize(name));
     if (latest && !fresh) {
@@ -225,9 +232,9 @@ export default function GymTracker() {
     } else {
       setSelected(name.trim());
       setIsNew(true);
-      setShowDetails(true);
-      setEquipment("free");
-      setWeight(30);
+      setShowDetails(!asClass);
+      setEquipment(asClass ? "class" : "free");
+      setWeight(asClass ? 0 : 30);
       setSets(3);
       setReps(10);
     }
@@ -403,7 +410,7 @@ export default function GymTracker() {
         {pts.map((p, i) => (
           <g key={i}>
             <text x={p.x} y={p.y - 9} textAnchor="middle" fontSize="11" fill={i === last ? "#2E2B35" : "#6E6A76"}>
-              {p.weight > 0 ? `${p.weight}×${p.reps}` : p.reps}
+              {p.reps === 0 ? (p.weight > 0 ? `${p.weight} kg` : "✓") : p.weight > 0 ? `${p.weight}×${p.reps}` : p.reps}
             </text>
             <circle cx={p.x} cy={p.y} r={i === last ? 4 : 3} fill={i === last ? "#B8606A" : "#E8B4B8"} />
             <text x={p.x} y={H - 3} textAnchor="middle" fontSize="11" fill="#8D8995">{p.label}</text>
@@ -486,24 +493,6 @@ export default function GymTracker() {
 
     return (
       <>
-        <header className="flex items-end justify-between gap-4">
-          <div>
-            <h1 className="text-[40px] font-light leading-none tracking-tight text-ink">Today</h1>
-            <p className="mt-2 text-[15px] text-ink/70">
-              {today.count === 0
-                ? "Pick an exercise to start"
-                : <>
-                    {today.count} {today.count === 1 ? "exercise" : "exercises"} done
-                    {today.prs > 0 && <span className="whitespace-nowrap text-blush">, {today.prs} new best{today.prs > 1 ? "s" : ""}</span>}
-                  </>}
-            </p>
-          </div>
-          {history.length > 0 && (
-            <button onClick={openLog} className="min-h-[40px] shrink-0 rounded-full border border-line px-4 text-[15px] text-ink flex items-center gap-2 active:bg-mist">
-              <IconHistory size={17} /> Log
-            </button>
-          )}
-        </header>
 
         {showBackupReminder && (
           <section className="rounded-3xl bg-blush-tint p-5">
@@ -524,7 +513,9 @@ export default function GymTracker() {
           </section>
         )}
 
-        <div className="relative">
+        <h1 className="sr-only">Gym tracker</h1>
+        <div className="flex items-center gap-2">
+        <div className="relative min-w-0 flex-1">
           <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-ink/40"><IconSearch /></span>
           <input
             type="text"
@@ -536,29 +527,50 @@ export default function GymTracker() {
               const match = visible.find((v) => normalize(v.exercise) === q) ?? (visible.length === 1 ? visible[0] : null);
               if (match) openExercise(match.exercise); else openExercise(query, true);
             }}
-            placeholder={history.length ? "Find or add an exercise" : "Leg press"}
-            aria-label="Find or add an exercise"
+            placeholder={history.length ? "Find or add" : "Leg press"}
+            aria-label="Find or add an exercise or class"
             enterKeyHint="go"
             autoComplete="off"
             autoCapitalize="words"
             className="w-full rounded-2xl bg-mist py-3.5 pl-11 pr-4 text-[17px] text-ink outline-none placeholder:text-ink/50 focus:bg-white focus:ring-1 focus:ring-blush"
           />
         </div>
+          {history.length > 0 && (
+            <button onClick={openLog} className="min-h-[52px] shrink-0 rounded-2xl border border-line px-4 text-[15px] text-ink flex items-center gap-2 active:bg-mist">
+              <IconHistory size={17} /> Log
+            </button>
+          )}
+        </div>
+
+        {today.count > 0 && !q && (
+          <p className="-mt-2 text-[15px] text-ink/70">
+            {today.count} done today
+            {today.prs > 0 && <span className="whitespace-nowrap text-blush">, {today.prs} new best{today.prs > 1 ? "s" : ""}</span>}
+          </p>
+        )}
 
         {q && !exact && (
-          <button
-            onClick={() => openExercise(query, true)}
-            className="min-h-[48px] w-full rounded-2xl border border-line px-4 text-left text-[17px] text-blush flex items-center gap-2 active:bg-mist"
-          >
-            <IconPlus /> Add “{query.trim()}”
-          </button>
+          <div className="overflow-hidden rounded-2xl border border-line divide-y divide-line">
+            <button
+              onClick={() => openExercise(query, true)}
+              className="min-h-[48px] w-full px-4 text-left text-[17px] text-blush flex items-center gap-2 active:bg-mist"
+            >
+              <IconPlus /> <span className="truncate">Add “{query.trim()}”</span>
+            </button>
+            <button
+              onClick={() => openExercise(query, true, true)}
+              className="min-h-[48px] w-full px-4 text-left text-[17px] text-blush flex items-center gap-2 active:bg-mist"
+            >
+              <IconClass /> <span className="truncate">Add “{query.trim()}” as a class</span>
+            </button>
+          </div>
         )}
 
         {q ? (
           visible.length > 0 && <div className="flex flex-wrap gap-2">{visible.map(renderChip)}</div>
         ) : (
           CATEGORIES.map((cat) => {
-            const list = visible.filter((e) => e.category === cat);
+            const list = visible.filter((e) => e.category === cat && !isClass(e));
             if (!list.length) return null;
             return (
               <section key={cat}>
@@ -566,7 +578,14 @@ export default function GymTracker() {
                 <div className="flex flex-wrap gap-2">{list.map(renderChip)}</div>
               </section>
             );
-          })
+          }).concat(
+            visible.some(isClass) ? (
+              <section key="classes">
+                <h2 className="mb-2.5 text-[11px] font-medium uppercase tracking-[0.14em] text-ink/70">Classes</h2>
+                <div className="flex flex-wrap gap-2">{visible.filter(isClass).map(renderChip)}</div>
+              </section>
+            ) : null
+          )
         )}
 
         {!q && exercises.length > 0 && (
@@ -615,7 +634,7 @@ export default function GymTracker() {
             onChange={(e) => setNoteDraft(e.target.value)}
             maxLength={200}
             rows={2}
-            placeholder="Seat 4, pin on hole 3, feet high"
+            placeholder={classMode ? "Arms 3 kg, squats 6 kg, body bar 10 kg" : "Seat 4, pin on hole 3, feet high"}
             aria-label="Note for this exercise"
             className="w-full resize-none appearance-none rounded-none border-0 bg-transparent px-1 text-base leading-relaxed text-ink shadow-none outline-none focus-visible:outline-none placeholder:text-ink/50"
           />
@@ -660,7 +679,11 @@ export default function GymTracker() {
             <IconBack size={18} /> Exercises
           </button>
           <h1 className="mt-1 text-[38px] font-light leading-[1.1] tracking-tight text-ink break-words">{selected}</h1>
-          {!isNew && (
+          {classMode ? (
+            <p className="mt-1 min-h-[32px] text-[15px] text-ink/70 flex items-center gap-1.5">
+              <IconClass size={15} /> Class
+            </p>
+          ) : !isNew && (
             <button
               onClick={() => setShowDetails((s) => !s)}
               aria-expanded={showDetails}
@@ -673,7 +696,7 @@ export default function GymTracker() {
           )}
         </div>
 
-        {showDetails && (
+        {showDetails && !classMode && (
           <div className="space-y-2">
             <Segmented label="Muscle group" accent options={CATEGORIES} value={category} onChange={setCategory}
               render={(c) => (c === "core" ? "Core" : c === "upper" ? "Upper" : "Lower")} />
@@ -685,7 +708,7 @@ export default function GymTracker() {
         <section className={`rounded-3xl p-5 transition-colors ${tone}`}>
           <div className="flex items-center justify-between gap-3">
             <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-ink/70">
-              {todayRecord ? "Today" : lastRecord ? `Last time, ${relativeDay(lastRecord.date)}` : "First time"}
+              {todayRecord ? "Today" : lastRecord ? `${classMode ? "Last class" : "Last time"}, ${relativeDay(lastRecord.date)}` : "First time"}
             </p>
             {isPR ? (
               <span className="rounded-full bg-blush px-2.5 py-0.5 text-xs font-medium text-white">New best</span>
@@ -696,7 +719,11 @@ export default function GymTracker() {
           {ref ? (
             <p className="mt-1 text-[22px] text-ink">{formatSet(ref)}</p>
           ) : (
-            <p className="mt-1 text-[15px] leading-relaxed text-ink/70">Pick the muscle group and equipment, then set your numbers below.</p>
+            <p className="mt-1 text-[15px] leading-relaxed text-ink/70">
+              {classMode
+                ? "Set the main weight you used. Leave it at 0 if you didn't use any. Use the note for the rest."
+                : "Pick the muscle group and equipment, then set your numbers below."}
+            </p>
           )}
           {renderChart(current.chart)}
           {todayRecord && (
@@ -714,8 +741,9 @@ export default function GymTracker() {
 
         <div className="pt-1">
           <Stepper id="weight-input" label="weight" unit="kg" size="lg" decimal value={weight} onChange={setWeight}
-            enterKeyHint="next" onEnter={() => document.getElementById("sets-input")?.focus()} />
-          <div className="mt-5 grid grid-cols-2 divide-x divide-line border-t border-line pt-5">
+            enterKeyHint={classMode ? "done" : "next"}
+            onEnter={() => classMode ? (document.activeElement as HTMLElement)?.blur() : document.getElementById("sets-input")?.focus()} />
+          {!classMode && <div className="mt-5 grid grid-cols-2 divide-x divide-line border-t border-line pt-5">
             <div className="pr-3">
               <Stepper id="sets-input" label="sets" unit="sets" value={sets} onChange={setSets}
                 enterKeyHint="next" onEnter={() => document.getElementById("reps-input")?.focus()} />
@@ -724,7 +752,7 @@ export default function GymTracker() {
               <Stepper id="reps-input" label="reps" unit="reps" value={reps} onChange={setReps}
                 enterKeyHint="done" onEnter={() => (document.activeElement as HTMLElement)?.blur()} />
             </div>
-          </div>
+          </div>}
         </div>
 
         <div className="border-t border-line pt-5">{renderNote()}</div>
@@ -734,7 +762,7 @@ export default function GymTracker() {
             onClick={handleSave}
             className="mx-auto flex min-h-[52px] w-full max-w-md items-center justify-center rounded-full bg-blush text-[17px] font-medium text-white active:scale-[0.98] transition"
           >
-            {todayRecord ? "Update set" : "Save set"}
+            {classMode ? (todayRecord ? "Update class" : "Log class") : todayRecord ? "Update set" : "Save set"}
           </button>
         </div>
       </>
@@ -807,8 +835,8 @@ export default function GymTracker() {
                               className="w-full rounded-xl bg-white p-2.5 text-base text-ink outline-none"
                               aria-label="Date"
                             />
-                            <div className="grid grid-cols-3 gap-2">
-                              {(["weight", "sets", "reps"] as const).map((field) => (
+                            <div className={`grid gap-2 ${isClass(entry) ? "grid-cols-1" : "grid-cols-3"}`}>
+                              {(isClass(entry) ? (["weight"] as const) : (["weight", "sets", "reps"] as const)).map((field) => (
                                 <label key={field} className="rounded-xl bg-white p-2 text-center">
                                   <span className="block text-xs text-ink/70">{field === "weight" ? "kg" : field}</span>
                                   {field === "weight" ? (
