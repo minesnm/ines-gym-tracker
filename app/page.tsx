@@ -608,7 +608,7 @@ export default function GymTracker() {
     const note = notes[normalize(selected)];
     if (noteDraft !== null) {
       return (
-        <div className="rounded-2xl bg-mist p-3">
+        <div className="rounded-2xl bg-mist p-3 ring-1 ring-transparent transition focus-within:bg-white focus-within:ring-blush-soft">
           <textarea
             autoFocus
             value={noteDraft}
@@ -617,7 +617,7 @@ export default function GymTracker() {
             rows={2}
             placeholder="Seat 4, pin on hole 3, feet high"
             aria-label="Note for this exercise"
-            className="w-full resize-none bg-transparent px-1 text-base leading-relaxed text-ink outline-none placeholder:text-ink/50"
+            className="w-full resize-none appearance-none rounded-none border-0 bg-transparent px-1 text-base leading-relaxed text-ink shadow-none outline-none focus-visible:outline-none placeholder:text-ink/50"
           />
           <div className="mt-1 flex justify-end gap-2">
             <button onClick={() => setNoteDraft(null)} className="min-h-[40px] px-3 text-[15px] text-ink/70">Cancel</button>
