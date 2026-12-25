@@ -639,7 +639,7 @@ export default function GymTracker() {
       );
     }
     return (
-      <button onClick={() => setNoteDraft("")} className="-mt-2 min-h-[36px] text-[15px] text-blush flex items-center gap-1.5">
+      <button onClick={() => setNoteDraft("")} className="min-h-[40px] text-[15px] text-blush flex items-center gap-1.5">
         <IconPlus size={15} /> Add a note
       </button>
     );
@@ -681,8 +681,6 @@ export default function GymTracker() {
               render={(e) => <><EquipmentIcon eq={e} size={15} />{e === "free" ? "Weights" : e === "machine" ? "Machine" : "Body"}</>} />
           </div>
         )}
-
-        {renderNote()}
 
         <section className={`rounded-3xl p-5 transition-colors ${tone}`}>
           <div className="flex items-center justify-between gap-3">
@@ -728,6 +726,8 @@ export default function GymTracker() {
             </div>
           </div>
         </div>
+
+        <div className="border-t border-line pt-5">{renderNote()}</div>
 
         <div className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-white/90 backdrop-blur px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
           <button
