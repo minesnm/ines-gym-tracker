@@ -6,7 +6,7 @@ import { decimalMark, Equipment, haptic, parseDecimal } from "./lib";
 // ─── ICONS ────────────────────────────────────────────────────────────────────
 
 type IconProps = { size?: number };
-const svg = (size: number, children: React.ReactNode, strokeWidth = 2) => (
+const svg = (size: number, children: React.ReactNode, strokeWidth = 1.75) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor"
     strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     {children}
@@ -23,21 +23,23 @@ export const IconPencil = ({ size = 16 }: IconProps) => svg(size, <>
   <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4 12.5-12.5z" />
 </>);
 
-export const IconCheck = ({ size = 16 }: IconProps) => svg(size, <polyline points="20 6 9 17 4 12" />, 3);
+export const IconCheck = ({ size = 16 }: IconProps) => svg(size, <polyline points="20 6 9 17 4 12" />, 2.5);
 
-export const IconBack = ({ size = 22 }: IconProps) => svg(size, <polyline points="15 18 9 12 15 6" />, 2.5);
+export const IconBack = ({ size = 20 }: IconProps) => svg(size, <polyline points="15 18 9 12 15 6" />, 2);
 
 export const IconChevron = ({ size = 18 }: IconProps) => svg(size, <polyline points="6 9 12 15 18 9" />);
 
 export const IconPlus = ({ size = 18 }: IconProps) => svg(size, <>
   <line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" />
-</>, 2.5);
+</>);
+
+export const IconMinus = ({ size = 18 }: IconProps) => svg(size, <line x1="5" y1="12" x2="19" y2="12" />);
 
 export const IconSearch = ({ size = 18 }: IconProps) => svg(size, <>
   <circle cx="11" cy="11" r="7" /><line x1="21" y1="21" x2="16.65" y2="16.65" />
 </>);
 
-export const IconHistory = ({ size = 22 }: IconProps) => svg(size, <>
+export const IconHistory = ({ size = 18 }: IconProps) => svg(size, <>
   <path d="M3 12a9 9 0 1 0 3-6.7L3 8" /><polyline points="3 3 3 8 8 8" />
   <polyline points="12 7 12 12 15 14" />
 </>);
@@ -83,8 +85,9 @@ export const EquipmentIcon = ({ eq, size = 16 }: { eq?: Equipment | string; size
 export const DecimalInput = ({
   value,
   onValueChange,
+  autoWidth = false,
   ...props
-}: { value: number | ""; onValueChange: (v: number | "") => void } &
+}: { value: number | ""; onValueChange: (v: number | "") => void; autoWidth?: boolean } &
   Omit<React.InputHTMLAttributes<HTMLInputElement>, "value" | "onChange" | "type" | "inputMode">) => {
   const show = (v: number | "") => (v === "" ? "" : String(v).replace(".", decimalMark()));
   const [text, setText] = useState(() => (value === "" ? "" : String(value)));
@@ -103,6 +106,9 @@ export const DecimalInput = ({
       inputMode="decimal"
       autoComplete="off"
       value={text}
+      // Hug the digits so the unit sits right next to the number.
+      // Digits are about 1ch wide in Jost, the decimal mark about half that.
+      style={autoWidth ? { width: `${Math.max(text.replace(/[.,]/g, "").length, 1) * 0.95 + (/[.,]/.test(text) ? 0.5 : 0) + 0.15}ch` } : undefined}
       onChange={(e) => {
         const t = e.target.value.replace(/[^0-9.,]/g, "");
         setText(t);
@@ -117,14 +123,15 @@ export const DecimalInput = ({
 // and mouse, so a long press can't also count as a tap.
 
 export const Stepper = ({
-  id, label, unit, value, onChange, decimal = false, enterKeyHint, onEnter,
+  id, label, unit, value, onChange, decimal = false, size = "sm", enterKeyHint, onEnter,
 }: {
   id: string;
   label: string;
-  unit?: string;
+  unit: string;
   value: number | "";
   onChange: (v: number | "") => void;
   decimal?: boolean;
+  size?: "lg" | "sm";
   enterKeyHint?: "next" | "done";
   onEnter?: () => void;
 }) => {
@@ -139,14 +146,15 @@ export const Stepper = ({
     onChange(Math.max(0, Math.round((v + dir * amount) * 100) / 100));
   };
 
+  const stop = () => { if (timer.current) clearTimeout(timer.current); };
   const pressProps = (dir: 1 | -1) => ({
     onPointerDown: () => {
       fired.current = false;
       timer.current = setTimeout(() => { fired.current = true; step(dir, 5); }, 400);
     },
-    onPointerUp: () => { if (timer.current) clearTimeout(timer.current); },
-    onPointerLeave: () => { if (timer.current) clearTimeout(timer.current); },
-    onPointerCancel: () => { if (timer.current) clearTimeout(timer.current); },
+    onPointerUp: stop,
+    onPointerLeave: stop,
+    onPointerCancel: stop,
     onContextMenu: (e: React.MouseEvent) => e.preventDefault(),
     onClick: () => {
       if (fired.current) { fired.current = false; return; }
@@ -154,6 +162,7 @@ export const Stepper = ({
     },
   });
 
+  const lg = size === "lg";
   const inputProps = {
     id,
     enterKeyHint,
@@ -162,37 +171,39 @@ export const Stepper = ({
     onKeyDown: (e: React.KeyboardEvent<HTMLInputElement>) => {
       if (e.key === "Enter") { e.preventDefault(); onEnter?.(); }
     },
-    className: "w-full min-w-0 bg-transparent text-center text-3xl font-semibold text-gray-900 outline-none tabular-nums",
+    className: `min-w-0 bg-transparent text-center font-light text-ink outline-none leading-none ${
+      lg ? "max-w-[5.5ch] text-[60px]" : "w-[3ch] text-[34px]"
+    }`,
   };
 
-  const btn = "h-14 w-14 shrink-0 rounded-2xl bg-white border border-gray-200 text-gray-500 text-3xl leading-none flex items-center justify-center select-none touch-manipulation active:bg-gray-100 active:scale-95 transition";
+  const btn = `${lg ? "h-11 w-11" : "h-10 w-10"} shrink-0 rounded-full border border-line text-ink/70 flex items-center justify-center select-none touch-manipulation active:bg-mist active:scale-95 transition`;
 
   return (
-    <div className="flex items-center gap-3 rounded-3xl bg-gray-50 border border-gray-200 p-2">
-      <button type="button" aria-label={`Less ${label}`} className={btn} {...pressProps(-1)}>−</button>
-      <div className="flex-1 min-w-0 flex flex-col items-center">
-        <div className="flex items-baseline justify-center gap-1.5 w-full">
-          {decimal ? (
-            <DecimalInput {...inputProps} value={value} onValueChange={onChange} />
-          ) : (
-            <input
-              {...inputProps}
-              type="text"
-              inputMode="numeric"
-              autoComplete="off"
-              value={value}
-              onChange={(e) => {
-                const t = e.target.value.replace(/\D/g, "");
-                onChange(t === "" ? "" : Number(t));
-              }}
-            />
-          )}
-        </div>
-        <span className="text-xs font-semibold uppercase tracking-wider text-gray-500 -mt-0.5">
-          {unit ?? label}
-        </span>
-      </div>
-      <button type="button" aria-label={`More ${label}`} className={btn} {...pressProps(1)}>+</button>
+    <div className={`flex items-center justify-between ${lg ? "gap-4" : "gap-1"}`}>
+      <button type="button" aria-label={`Less ${label}`} className={btn} {...pressProps(-1)}>
+        <IconMinus size={lg ? 18 : 16} />
+      </button>
+      <label htmlFor={id} className={`flex min-w-0 ${lg ? "items-baseline gap-1.5" : "flex-col items-center"}`}>
+        {decimal ? (
+          <DecimalInput {...inputProps} autoWidth={lg} value={value} onValueChange={onChange} />
+        ) : (
+          <input
+            {...inputProps}
+            type="text"
+            inputMode="numeric"
+            autoComplete="off"
+            value={value}
+            onChange={(e) => {
+              const t = e.target.value.replace(/\D/g, "");
+              onChange(t === "" ? "" : Number(t));
+            }}
+          />
+        )}
+        <span className={lg ? "text-lg text-ink/70" : "mt-1 text-sm text-ink/70"}>{unit}</span>
+      </label>
+      <button type="button" aria-label={`More ${label}`} className={btn} {...pressProps(1)}>
+        <IconPlus size={lg ? 18 : 16} />
+      </button>
     </div>
   );
 };
@@ -200,22 +211,26 @@ export const Stepper = ({
 // ─── SEGMENTED CONTROL ────────────────────────────────────────────────────────
 
 export function Segmented<T extends string>({
-  options, value, onChange, render,
+  label, options, value, onChange, render,
 }: {
+  label: string;
   options: T[];
   value: T;
   onChange: (v: T) => void;
   render: (v: T) => React.ReactNode;
 }) {
   return (
-    <div className="grid gap-1 rounded-2xl bg-gray-100 p-1" style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}>
+    <div role="radiogroup" aria-label={label} className="grid gap-1 rounded-full bg-mist p-1"
+      style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}>
       {options.map((o) => (
         <button
           key={o}
           type="button"
+          role="radio"
+          aria-checked={value === o}
           onClick={() => { haptic(15); onChange(o); }}
-          className={`min-h-[44px] rounded-xl px-2 text-sm font-semibold transition flex items-center justify-center gap-1.5 ${
-            value === o ? "bg-white text-gray-900 shadow-sm" : "text-gray-500"
+          className={`min-h-[40px] rounded-full px-2 text-[15px] transition flex items-center justify-center gap-1.5 ${
+            value === o ? "bg-white text-ink shadow-[0_0_0_1px_#E8E6EC]" : "text-ink/70"
           }`}
         >
           {render(o)}
@@ -231,13 +246,13 @@ export const Sheet = ({
   title, onClose, children,
 }: { title: string; onClose: () => void; children: React.ReactNode }) => (
   <div className="fixed inset-0 z-40 flex flex-col justify-end" role="dialog" aria-modal="true" aria-label={title}>
-    <div className="absolute inset-0 bg-gray-900/20 backdrop-blur-sm animate-fade-in" onClick={onClose} />
-    <div className="relative max-h-[92vh] w-full overflow-y-auto rounded-t-[2rem] bg-gray-50 shadow-2xl animate-slide-up pb-[calc(2rem+env(safe-area-inset-bottom))]">
-      <div className="sticky top-0 z-10 bg-gray-50/95 backdrop-blur px-5 pt-3 pb-3">
-        <div className="mx-auto mb-3 h-1.5 w-12 rounded-full bg-gray-300" />
+    <div className="absolute inset-0 bg-ink/20 animate-fade-in" onClick={onClose} />
+    <div className="relative h-[92vh] w-full overflow-y-auto rounded-t-[28px] bg-white animate-slide-up pb-[calc(2rem+env(safe-area-inset-bottom))]">
+      <div className="sticky top-0 z-10 bg-white/95 backdrop-blur px-5 pt-3 pb-3">
+        <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-line" />
         <div className="mx-auto flex max-w-md items-center justify-between">
-          <h2 className="text-xl font-semibold text-gray-900">{title}</h2>
-          <button onClick={onClose} className="min-h-[44px] rounded-full bg-white border border-gray-200 px-5 text-sm font-semibold text-gray-700">
+          <h2 className="text-[26px] font-light text-ink">{title}</h2>
+          <button onClick={onClose} className="min-h-[40px] rounded-full border border-line px-4 text-[15px] text-ink">
             Done
           </button>
         </div>
@@ -261,16 +276,16 @@ export const Toast = ({ toast, onClose, raised }: { toast: ToastState; onClose: 
   return (
     <div
       className={`fixed inset-x-0 z-50 flex justify-center px-4 pointer-events-none ${
-        raised ? "bottom-[calc(6.5rem+env(safe-area-inset-bottom))]" : "bottom-[calc(1.5rem+env(safe-area-inset-bottom))]"
+        raised ? "bottom-[calc(5.5rem+env(safe-area-inset-bottom))]" : "bottom-[calc(1.25rem+env(safe-area-inset-bottom))]"
       }`}
       role="status"
     >
-      <div className="pointer-events-auto flex w-full max-w-md items-center gap-3 rounded-2xl bg-gray-900 px-4 py-3 text-white shadow-xl animate-slide-up">
-        <p className="flex-1 text-sm font-medium">{toast.message}</p>
+      <div className="pointer-events-auto flex w-full max-w-md items-center gap-3 rounded-2xl bg-ink px-4 py-3 text-white animate-slide-up">
+        <p className="flex-1 text-[15px]">{toast.message}</p>
         {toast.actionLabel && (
           <button
             onClick={() => { toast.onAction?.(); onClose(); }}
-            className="min-h-[40px] rounded-xl px-3 text-sm font-bold text-blush-soft"
+            className="min-h-[40px] rounded-xl px-3 text-[15px] font-medium text-blush-soft"
           >
             {toast.actionLabel}
           </button>

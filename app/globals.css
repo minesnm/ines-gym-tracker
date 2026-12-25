@@ -5,11 +5,26 @@
 html,
 body {
   background: #ffffff;
-  color: #374151;
+  color: #2e2b35;
   -webkit-tap-highlight-color: transparent;
+  font-variant-numeric: tabular-nums;
 }
 
 /* No sideways wobble on phones */
 body {
   overflow-x: hidden;
+}
+
+:focus-visible {
+  outline: 2px solid #b8606a;
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
 }

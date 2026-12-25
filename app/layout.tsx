@@ -1,8 +1,10 @@
 import type { Metadata, Viewport } from "next";
-import { Inter } from "next/font/google";
+import { Jost } from "next/font/google";
 import "./globals.css";
 
-const inter = Inter({ subsets: ["latin"] });
+// Jost: a light geometric face with a studio feel. Self-hosted by Next, so
+// it's cached with the app and works offline.
+const jost = Jost({ subsets: ["latin"], weight: ["300", "400", "500"], variable: "--font-jost" });
 
 // Pinch-to-zoom stays available. Inputs are all 16px or larger, so iPhone
 // doesn't auto-zoom when you tap into one.
@@ -35,8 +37,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en">
-      <body className={inter.className}>{children}</body>
+    <html lang="en" className={jost.variable}>
+      <body className="font-sans">{children}</body>
     </html>
   );
 }

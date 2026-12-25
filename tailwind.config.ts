@@ -9,10 +9,16 @@ export default {
   theme: {
     extend: {
       colors: {
-        // The app's two colours. "soft" is for fills and borders; the
-        // stronger shade is for buttons and text, so white text stays readable.
-        blush: { DEFAULT: "#C9737B", soft: "#E8B4B8" },
-        sage: { soft: "#A9C2A3", dark: "#6B8565" },
+        ink: "#2E2B35",   // soft plum-black for text
+        mist: "#F4F3F6",  // quiet surfaces
+        line: "#E8E6EC",  // hairlines
+        // "soft" shades are for fills and the chart; the deeper ones are
+        // for buttons and text, so white text on them stays readable.
+        blush: { DEFAULT: "#B8606A", soft: "#E8B4B8", tint: "#FBF1F2" },
+        sage: { DEFAULT: "#5F7A59", soft: "#A9C2A3", tint: "#F1F5EF" },
+      },
+      fontFamily: {
+        sans: ["var(--font-jost)", "system-ui", "sans-serif"],
       },
       keyframes: {
         "slide-up": { from: { transform: "translateY(100%)" }, to: { transform: "translateY(0)" } },

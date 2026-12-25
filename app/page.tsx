@@ -251,7 +251,7 @@ export default function GymTracker() {
     commit(updated);
     requestPersistentStorage();
     setToast({
-      message: `${isPR ? "New best! " : "Saved "}${selected} · ${formatSet(draft)}`,
+      message: `${isPR ? "New best" : "Saved"}: ${selected}, ${formatSet(draft)}`,
       actionLabel: "Undo",
       onAction: () => commit(prev),
     });
@@ -357,9 +357,10 @@ export default function GymTracker() {
 
   // ─── PIECES ─────────────────────────────────────────────────────────────────
 
+  // Small trend line that lives inside the "last time" card.
   const renderChart = (points: ChartPoint[]) => {
     if (points.length < 2) return null;
-    const W = 320, H = 110, px = 30, top = 26, bottom = 22;
+    const W = 320, H = 92, px = 22, top = 22, bottom = 20;
     const scores = points.map((d) => d.score);
     const max = Math.max(...scores), min = Math.min(...scores), range = max === min ? 1 : max - min;
     const pts = points.map((d, i) => ({
@@ -367,71 +368,55 @@ export default function GymTracker() {
       y: H - bottom - ((d.score - min) / range) * (H - top - bottom),
       ...d,
     }));
+    const last = pts.length - 1;
     return (
-      <div className="rounded-3xl border border-gray-200 bg-white p-5">
-        <p className="mb-2 text-sm font-semibold text-gray-700">Progress</p>
-        <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label="Progress over your last sessions">
-          <path d={`M ${pts.map((p) => `${p.x} ${p.y}`).join(" L ")}`} fill="none" stroke="#A9C2A3"
-            strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
-          {pts.map((p, i) => (
-            <g key={i}>
-              <text x={p.x} y={p.y - 10} textAnchor="middle" fontSize="11" fontWeight="600" fill="#374151">
-                {p.weight > 0 ? `${p.weight}×${p.reps}` : `${p.reps}`}
-              </text>
-              <circle cx={p.x} cy={p.y} r="4.5" fill="#C9737B" stroke="white" strokeWidth="2" />
-              <text x={p.x} y={H - 4} textAnchor="middle" fontSize="11" fill="#6B7280">{p.label}</text>
-            </g>
-          ))}
-        </svg>
-      </div>
+      <svg viewBox={`0 0 ${W} ${H}`} className="mt-3 w-full" role="img" aria-label="Your last sessions, oldest to newest">
+        <polyline points={pts.map((p) => `${p.x},${p.y}`).join(" ")} fill="none" stroke="#A9C2A3"
+          strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+        {pts.map((p, i) => (
+          <g key={i}>
+            <text x={p.x} y={p.y - 9} textAnchor="middle" fontSize="11" fill={i === last ? "#2E2B35" : "#6E6A76"}>
+              {p.weight > 0 ? `${p.weight}×${p.reps}` : p.reps}
+            </text>
+            <circle cx={p.x} cy={p.y} r={i === last ? 4 : 3} fill={i === last ? "#B8606A" : "#E8B4B8"} />
+            <text x={p.x} y={H - 3} textAnchor="middle" fontSize="11" fill="#8D8995">{p.label}</text>
+          </g>
+        ))}
+      </svg>
     );
   };
 
-  const renderHeatmap = () => {
+  // Last 4 weeks as one slim strip: two rows of fourteen days.
+  const renderStrip = () => {
     const { todayTs, weeks, stats } = heatmap;
+    const days = weeks.flat();
     return (
-      <section className="rounded-3xl border border-gray-200 bg-white p-5">
-        <div className="mb-4 flex items-baseline justify-between">
-          <h2 className="text-base font-semibold text-gray-900">Last 4 weeks</h2>
-          <p className="text-sm text-gray-500" aria-live="polite">{heatmapInfo ?? "Tap a day"}</p>
+      <section>
+        <div className="mb-2.5 flex items-baseline justify-between gap-3">
+          <h2 className="text-sm text-ink/70">Last 4 weeks</h2>
+          <p className="truncate text-sm text-ink/70" aria-live="polite">{heatmapInfo ?? ""}</p>
         </div>
-        <div className="mb-2 grid grid-cols-7 gap-2 pl-14 text-center">
-          {["M", "T", "W", "T", "F", "S", "S"].map((d, i) => (
-            <span key={i} className="text-xs font-semibold text-gray-400">{d}</span>
-          ))}
+        <div className="grid grid-cols-14 gap-1" style={{ gridTemplateColumns: "repeat(14, minmax(0, 1fr))" }}>
+          {days.map((ts) => {
+            const s = stats.get(ts) ?? { total: 0, progress: 0 };
+            const isNow = ts === todayTs, future = ts > todayTs;
+            const bg = s.progress > 0 ? "bg-sage-soft" : s.total > 0 ? "bg-sage-soft/40" : "bg-mist";
+            const day = new Date(ts).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
+            const info = s.total === 0 ? `${day}: rest` : `${day}: ${s.total} logged${s.progress ? `, ${s.progress} improved` : ""}`;
+            return (
+              <button
+                key={ts}
+                disabled={future}
+                aria-label={info}
+                onClick={() => { haptic(10); setHeatmapInfo(info); }}
+                className={`aspect-square w-full rounded-[5px] ${bg} ${isNow ? "ring-1 ring-blush ring-offset-1" : ""} ${future ? "opacity-40" : ""}`}
+              />
+            );
+          })}
         </div>
-        {weeks.map((week) => (
-          <div key={week[0]} className="mb-2 flex items-center">
-            <span className="w-14 shrink-0 whitespace-nowrap pr-2 text-right text-xs text-gray-500">
-              {new Date(week[0]).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}
-            </span>
-            <div className="grid flex-1 grid-cols-7 gap-2">
-              {week.map((ts) => {
-                const s = stats.get(ts) ?? { total: 0, progress: 0 };
-                const isNow = ts === todayTs, future = ts > todayTs;
-                const bg = s.progress > 0 ? "bg-sage-soft" : s.total > 0 ? "bg-sage-soft/40" : "bg-gray-100";
-                const day = new Date(ts).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
-                const info = s.total === 0
-                  ? `${day}: rest`
-                  : `${day}: ${s.total} logged${s.progress ? ` · ${s.progress} up` : ""}`;
-                return (
-                  <button
-                    key={ts}
-                    disabled={future}
-                    aria-label={info}
-                    onClick={() => { haptic(10); setHeatmapInfo(info); }}
-                    className={`aspect-square w-full rounded-md ${bg} ${isNow ? "ring-2 ring-blush ring-offset-2" : ""} ${future ? "opacity-30" : ""}`}
-                  />
-                );
-              })}
-            </div>
-          </div>
-        ))}
-        <div className="mt-4 flex justify-center gap-4 border-t border-gray-100 pt-4 text-xs text-gray-600">
-          {[["bg-gray-100", "Rest"], ["bg-sage-soft/40", "Trained"], ["bg-sage-soft", "Improved"]].map(([bg, label]) => (
-            <span key={label} className="flex items-center gap-1.5">
-              <span className={`h-3 w-3 rounded ${bg}`} />{label}
-            </span>
+        <div className="mt-2.5 flex gap-4 text-xs text-ink/70">
+          {[["bg-mist", "Rest"], ["bg-sage-soft/40", "Trained"], ["bg-sage-soft", "Improved"]].map(([bg, label]) => (
+            <span key={label} className="flex items-center gap-1.5"><span className={`h-2.5 w-2.5 rounded-[3px] ${bg}`} />{label}</span>
           ))}
         </div>
       </section>
@@ -441,18 +426,15 @@ export default function GymTracker() {
   const renderChip = (e: Workout) => {
     const doneToday = isToday(e.date);
     const recent = !doneToday && Date.now() - new Date(e.date).getTime() <= 2 * DAY;
-    const style = doneToday
-      ? "bg-white text-gray-900 border border-gray-300"
-      : recent
-        ? "bg-sage-soft/30 text-sage-dark"
-        : "bg-sage-dark text-white";
     return (
       <button
         key={e.exercise}
         onClick={() => openExercise(e.exercise)}
-        className={`min-h-[44px] rounded-full px-4 text-[15px] font-medium flex items-center gap-2 active:scale-95 transition ${style}`}
+        className="min-h-[40px] rounded-full border border-line bg-white px-3.5 text-[15px] text-ink flex items-center gap-2 active:bg-mist transition"
       >
-        {doneToday ? <span className="text-blush"><IconCheck size={15} /></span> : <span className="opacity-80"><EquipmentIcon eq={e.equipment} size={15} /></span>}
+        {doneToday
+          ? <span className="text-blush"><IconCheck size={14} /></span>
+          : <span className={`h-2 w-2 rounded-full ${recent ? "bg-sage-soft/60" : "bg-sage"}`} />}
         {e.exercise}
       </button>
     );
@@ -469,38 +451,38 @@ export default function GymTracker() {
 
     return (
       <>
-        <header className="flex items-start justify-between gap-4">
+        <header className="flex items-end justify-between gap-4">
           <div>
-            <h1 className="text-3xl font-semibold tracking-tight text-gray-900">Today</h1>
-            <p className="mt-1 text-base text-gray-500">
+            <h1 className="text-[40px] font-light leading-none tracking-tight text-ink">Today</h1>
+            <p className="mt-2 text-[15px] text-ink/70">
               {today.count === 0
                 ? "Pick an exercise to start"
                 : <>
                     {today.count} {today.count === 1 ? "exercise" : "exercises"} done
-                    {today.prs > 0 && <span className="whitespace-nowrap"> · {today.prs} new best{today.prs > 1 ? "s" : ""} 🎉</span>}
+                    {today.prs > 0 && <span className="whitespace-nowrap text-blush">, {today.prs} new best{today.prs > 1 ? "s" : ""}</span>}
                   </>}
             </p>
           </div>
           {history.length > 0 && (
-            <button onClick={openLog} className="min-h-[44px] shrink-0 rounded-full border border-gray-200 bg-white px-4 text-sm font-semibold text-gray-700 flex items-center gap-2 active:bg-gray-50">
-              <IconHistory size={18} /> Log
+            <button onClick={openLog} className="min-h-[40px] shrink-0 rounded-full border border-line px-4 text-[15px] text-ink flex items-center gap-2 active:bg-mist">
+              <IconHistory size={17} /> Log
             </button>
           )}
         </header>
 
         {showBackupReminder && (
-          <section className="rounded-3xl border border-blush-soft bg-blush-soft/15 p-5">
-            <h2 className="text-base font-semibold text-gray-900">Back up your log</h2>
-            <p className="mt-1 text-sm leading-relaxed text-gray-600">
+          <section className="rounded-3xl bg-blush-tint p-5">
+            <h2 className="text-[17px] text-ink">Back up your log</h2>
+            <p className="mt-1 text-[15px] leading-relaxed text-ink/70">
               Your workouts only live on this phone.{" "}
-              {lastBackup ? `Last backup was ${relativeDay(lastBackup)}.` : "You haven't backed up yet."}{" "}
-              Save a copy to iCloud Drive or Files in case you lose your phone.
+              {lastBackup ? `Your last backup was ${relativeDay(lastBackup)}.` : "You haven't backed one up yet."}{" "}
+              Save a copy to iCloud Drive or Files.
             </p>
-            <div className="mt-4 flex gap-2">
-              <button onClick={backUp} className="min-h-[44px] flex-1 rounded-2xl bg-blush px-4 text-sm font-semibold text-white active:opacity-90">
+            <div className="mt-4 flex items-center gap-2">
+              <button onClick={backUp} className="min-h-[44px] rounded-full bg-blush px-5 text-[15px] font-medium text-white active:opacity-90">
                 Back up now
               </button>
-              <button onClick={snoozeBackup} className="min-h-[44px] rounded-2xl px-4 text-sm font-semibold text-gray-600">
+              <button onClick={snoozeBackup} className="min-h-[44px] rounded-full px-4 text-[15px] text-ink/70">
                 Later
               </button>
             </div>
@@ -508,7 +490,7 @@ export default function GymTracker() {
         )}
 
         <div className="relative">
-          <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-gray-400"><IconSearch /></span>
+          <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-ink/40"><IconSearch /></span>
           <input
             type="text"
             value={query}
@@ -519,18 +501,19 @@ export default function GymTracker() {
               const match = visible.find((v) => normalize(v.exercise) === q) ?? (visible.length === 1 ? visible[0] : null);
               if (match) openExercise(match.exercise); else openExercise(query, true);
             }}
-            placeholder={history.length ? "Find or add an exercise" : "Add your first exercise, e.g. Leg Press"}
+            placeholder={history.length ? "Find or add an exercise" : "Leg press"}
+            aria-label="Find or add an exercise"
             enterKeyHint="go"
             autoComplete="off"
             autoCapitalize="words"
-            className="w-full rounded-2xl border border-gray-200 bg-gray-50 py-4 pl-12 pr-4 text-lg text-gray-900 outline-none placeholder:text-gray-400 focus:border-blush focus:bg-white"
+            className="w-full rounded-2xl bg-mist py-3.5 pl-11 pr-4 text-[17px] text-ink outline-none placeholder:text-ink/50 focus:bg-white focus:ring-1 focus:ring-blush"
           />
         </div>
 
         {q && !exact && (
           <button
             onClick={() => openExercise(query, true)}
-            className="min-h-[52px] w-full rounded-2xl border-2 border-dashed border-blush-soft px-4 text-left text-base font-semibold text-blush flex items-center gap-2 active:bg-blush-soft/10"
+            className="min-h-[48px] w-full rounded-2xl border border-line px-4 text-left text-[17px] text-blush flex items-center gap-2 active:bg-mist"
           >
             <IconPlus /> Add “{query.trim()}”
           </button>
@@ -543,8 +526,8 @@ export default function GymTracker() {
             const list = visible.filter((e) => e.category === cat);
             if (!list.length) return null;
             return (
-              <section key={cat} className="space-y-2.5">
-                <h2 className="text-sm font-semibold text-gray-500">{categoryLabel(cat)}</h2>
+              <section key={cat}>
+                <h2 className="mb-2.5 text-sm text-ink/70">{categoryLabel(cat)}</h2>
                 <div className="flex flex-wrap gap-2">{list.map(renderChip)}</div>
               </section>
             );
@@ -552,32 +535,32 @@ export default function GymTracker() {
         )}
 
         {!q && exercises.length > 0 && (
-          <div className="flex flex-wrap gap-x-4 gap-y-2 text-xs text-gray-600">
-            <span className="flex items-center gap-1.5"><span className="text-blush"><IconCheck size={13} /></span>Done today</span>
-            <span className="flex items-center gap-1.5"><span className="h-3 w-3 rounded-full bg-sage-soft/30" />Trained in last 2 days</span>
-            <span className="flex items-center gap-1.5"><span className="h-3 w-3 rounded-full bg-sage-dark" />Ready</span>
+          <div className="flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-ink/70">
+            <span className="flex items-center gap-1.5"><span className="text-blush"><IconCheck size={12} /></span>Done today</span>
+            <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-sage-soft/60" />Trained in the last 2 days</span>
+            <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-sage" />Ready</span>
           </div>
         )}
 
         {loaded && history.length === 0 && !q && (
-          <section className="space-y-4 rounded-3xl bg-gray-50 p-6">
-            <h2 className="text-lg font-semibold text-gray-900">Welcome 👋</h2>
-            <ul className="space-y-3 text-[15px] leading-relaxed text-gray-600">
-              <li><strong className="text-gray-900">Log an exercise</strong> — type its name above, set the weight, sets and reps, then tap Save.</li>
-              <li><strong className="text-gray-900">Beat last time</strong> — next time, the app shows what you did and cheers when you do more.</li>
-              <li><strong className="text-gray-900">Add it to your Home Screen</strong> — in Safari, tap Share → Add to Home Screen. It then works without signal.</li>
+          <section className="rounded-3xl bg-mist p-6">
+            <h2 className="text-[22px] font-light text-ink">Start your log</h2>
+            <ul className="mt-3 space-y-2.5 text-[15px] leading-relaxed text-ink/70">
+              <li>Type an exercise above, set the weight, sets and reps, then save.</li>
+              <li>Next time, you&apos;ll see what you did and whether you beat it.</li>
+              <li>In Safari, tap Share, then Add to Home Screen, so it works without signal.</li>
             </ul>
-            <p className="text-sm text-gray-500">Everything stays private on this phone.</p>
+            <p className="mt-4 text-sm text-ink/70">Everything stays private on this phone.</p>
             <button
               onClick={() => fileInputRef.current?.click()}
-              className="min-h-[44px] w-full rounded-2xl border border-gray-200 bg-white text-sm font-semibold text-gray-700"
+              className="mt-4 min-h-[44px] rounded-full border border-line bg-white px-5 text-[15px] text-ink"
             >
-              Restore from a backup
+              Restore a backup
             </button>
           </section>
         )}
 
-        {history.length > 0 && !q && renderHeatmap()}
+        {history.length > 0 && !q && <div className="border-t border-line pt-5">{renderStrip()}</div>}
       </>
     );
   };
@@ -588,84 +571,88 @@ export default function GymTracker() {
     if (!selected || !current) return null;
     const { todayRecord, lastRecord } = current;
     const ref = todayRecord ?? lastRecord;
-    const tone = isPR
-      ? "border-blush bg-blush-soft/15"
-      : isProgress ? "border-sage-soft bg-sage-soft/15" : "border-gray-200 bg-white";
+    const tone = isPR ? "bg-blush-tint" : isProgress ? "bg-sage-tint" : "bg-mist";
 
     return (
       <>
         <div>
-          <button onClick={closeExercise} className="-ml-2 min-h-[44px] pr-3 text-base font-medium text-gray-600 flex items-center">
-            <IconBack /> Exercises
+          <button onClick={closeExercise} className="-ml-1.5 min-h-[40px] pr-3 text-[15px] text-ink/70 flex items-center gap-0.5">
+            <IconBack size={18} /> Exercises
           </button>
-          <h1 className="mt-1 text-3xl font-semibold tracking-tight text-gray-900 break-words">{selected}</h1>
+          <h1 className="mt-1 text-[38px] font-light leading-[1.1] tracking-tight text-ink break-words">{selected}</h1>
           {!isNew && (
             <button
               onClick={() => setShowDetails((s) => !s)}
-              className="mt-1 min-h-[36px] text-sm font-medium text-gray-500 flex items-center gap-1.5"
+              aria-expanded={showDetails}
+              className="mt-1 min-h-[32px] text-[15px] text-ink/70 flex items-center gap-1.5"
             >
               <EquipmentIcon eq={equipment} size={15} />
-              {categoryLabel(category)} · {equipmentLabel(equipment)}
-              <span className={`transition ${showDetails ? "rotate-180" : ""}`}><IconChevron size={16} /></span>
+              {categoryLabel(category)}, {equipmentLabel(equipment).toLowerCase()}
+              <span className={`transition ${showDetails ? "rotate-180" : ""}`}><IconChevron size={15} /></span>
             </button>
           )}
         </div>
 
         {showDetails && (
           <div className="space-y-2">
-            <Segmented options={CATEGORIES} value={category} onChange={setCategory}
+            <Segmented label="Muscle group" options={CATEGORIES} value={category} onChange={setCategory}
               render={(c) => (c === "core" ? "Core" : c === "upper" ? "Upper" : "Lower")} />
-            <Segmented options={EQUIPMENT} value={equipment} onChange={setEquipment}
+            <Segmented label="Equipment" options={EQUIPMENT} value={equipment} onChange={setEquipment}
               render={(e) => <><EquipmentIcon eq={e} size={15} />{e === "free" ? "Weights" : e === "machine" ? "Machine" : "Body"}</>} />
           </div>
         )}
 
-        <section className={`rounded-3xl border-2 p-5 transition-colors ${tone}`}>
+        <section className={`rounded-3xl p-5 transition-colors ${tone}`}>
           <div className="flex items-center justify-between gap-3">
-            <p className="text-sm font-semibold text-gray-600">
-              {todayRecord ? "Today" : lastRecord ? `Last time · ${relativeDay(lastRecord.date)}` : "First time"}
+            <p className="text-sm text-ink/70">
+              {todayRecord ? "Today" : lastRecord ? `Last time, ${relativeDay(lastRecord.date)}` : "First time"}
             </p>
             {isPR ? (
-              <span className="rounded-full bg-blush px-3 py-1 text-xs font-bold text-white">New best</span>
+              <span className="rounded-full bg-blush px-2.5 py-0.5 text-xs font-medium text-white">New best</span>
             ) : isProgress ? (
-              <span className="rounded-full bg-sage-dark px-3 py-1 text-xs font-bold text-white">Beats last time</span>
+              <span className="rounded-full bg-sage px-2.5 py-0.5 text-xs font-medium text-white">Beats last time</span>
             ) : null}
           </div>
           {ref ? (
-            <p className="mt-1 text-2xl font-semibold text-gray-900 tabular-nums">{formatSet(ref)}</p>
+            <p className="mt-1 text-[22px] text-ink">{formatSet(ref)}</p>
           ) : (
-            <p className="mt-1 text-base text-gray-600">Pick the muscle group and equipment, then set your numbers below.</p>
+            <p className="mt-1 text-[15px] leading-relaxed text-ink/70">Pick the muscle group and equipment, then set your numbers below.</p>
           )}
+          {renderChart(current.chart)}
           {todayRecord && (
-            <div className="mt-2 flex items-center justify-between gap-3">
-              <p className="text-sm text-gray-500">Saving again replaces today&apos;s entry.</p>
+            <div className="mt-2 flex items-center justify-between gap-3 border-t border-ink/10 pt-2">
+              <p className="text-sm text-ink/70">Saving again replaces today&apos;s entry.</p>
               <button
                 onClick={() => { deleteEntry(todayRecord.id); closeExercise(); }}
-                className="min-h-[40px] shrink-0 rounded-xl px-3 text-sm font-semibold text-red-500 flex items-center gap-1.5 active:bg-red-50"
+                className="min-h-[40px] shrink-0 px-1 text-sm text-blush flex items-center gap-1.5"
               >
-                <IconTrash size={15} /> Delete
+                <IconTrash size={14} /> Delete
               </button>
             </div>
           )}
         </section>
 
-        <div className="space-y-3">
-          <Stepper id="weight-input" label="weight" unit="kg" decimal value={weight} onChange={setWeight}
+        <div className="pt-1">
+          <Stepper id="weight-input" label="weight" unit="kg" size="lg" decimal value={weight} onChange={setWeight}
             enterKeyHint="next" onEnter={() => document.getElementById("sets-input")?.focus()} />
-          <Stepper id="sets-input" label="sets" value={sets} onChange={setSets}
-            enterKeyHint="next" onEnter={() => document.getElementById("reps-input")?.focus()} />
-          <Stepper id="reps-input" label="reps" value={reps} onChange={setReps}
-            enterKeyHint="done" onEnter={() => (document.activeElement as HTMLElement)?.blur()} />
+          <div className="mt-5 grid grid-cols-2 divide-x divide-line border-t border-line pt-5">
+            <div className="pr-3">
+              <Stepper id="sets-input" label="sets" unit="sets" value={sets} onChange={setSets}
+                enterKeyHint="next" onEnter={() => document.getElementById("reps-input")?.focus()} />
+            </div>
+            <div className="pl-3">
+              <Stepper id="reps-input" label="reps" unit="reps" value={reps} onChange={setReps}
+                enterKeyHint="done" onEnter={() => (document.activeElement as HTMLElement)?.blur()} />
+            </div>
+          </div>
         </div>
 
-        {renderChart(current.chart)}
-
-        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-gray-100 bg-white/90 backdrop-blur px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
+        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-white/90 backdrop-blur px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
           <button
             onClick={handleSave}
-            className="mx-auto flex min-h-[56px] w-full max-w-md items-center justify-center gap-2 rounded-2xl bg-blush text-lg font-semibold text-white shadow-sm active:scale-[0.98] transition"
+            className="mx-auto flex min-h-[52px] w-full max-w-md items-center justify-center rounded-full bg-blush text-[17px] font-medium text-white active:scale-[0.98] transition"
           >
-            {todayRecord ? "Update" : "Save"} · <span className="tabular-nums">{formatSet(draft)}</span>
+            {todayRecord ? "Update set" : "Save set"}
           </button>
         </div>
       </>
@@ -676,74 +663,72 @@ export default function GymTracker() {
 
   const renderLog = () => (
     <Sheet title="Your log" onClose={closeLog}>
-      <div className="space-y-3">
+      <ul className="divide-y divide-line border-y border-line">
         {logGroups.map((entries) => {
           const latest = entries[0];
           const key = normalize(latest.exercise);
           const isOpen = expanded.has(key);
           const isHidden = hiddenSet.has(key);
           return (
-            <div key={key} className={`rounded-3xl border border-gray-200 bg-white ${isHidden ? "opacity-60" : ""}`}>
-              <button onClick={() => toggleGroup(key)} className="flex w-full items-center gap-3 p-4 text-left">
+            <li key={key} className={isHidden ? "opacity-60" : ""}>
+              <button onClick={() => toggleGroup(key)} aria-expanded={isOpen} className="flex w-full items-center gap-3 py-4 text-left">
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-base font-semibold text-gray-900">{latest.exercise}</p>
-                  <p className="mt-0.5 text-sm text-gray-500">
-                    {formatSet(latest)} · {relativeDay(latest.date)}
-                    {entries.length > 1 && ` · ${entries.length} entries`}
-                  </p>
+                  <p className="truncate text-[17px] text-ink">{latest.exercise}</p>
+                  <p className="mt-0.5 text-sm text-ink/70">{formatSet(latest)}</p>
                 </div>
-                <span className={`shrink-0 text-gray-400 transition ${isOpen ? "rotate-180" : ""}`}><IconChevron /></span>
+                <span className="shrink-0 text-sm text-ink/70">{relativeDay(latest.date)}</span>
+                <span className={`shrink-0 text-ink/40 transition ${isOpen ? "rotate-180" : ""}`}><IconChevron size={16} /></span>
               </button>
 
               {isOpen && (
-                <div className="border-t border-gray-100">
+                <div className="pb-4">
                   {renaming?.from === latest.exercise ? (
-                    <div className="flex gap-2 p-4">
+                    <div className="flex gap-2">
                       <input
                         autoFocus
                         value={renaming.to}
                         onChange={(e) => setRenaming({ ...renaming, to: e.target.value })}
                         onKeyDown={(e) => { if (e.key === "Enter") saveRename(); }}
                         enterKeyHint="done"
-                        className="min-w-0 flex-1 rounded-xl border border-gray-200 bg-gray-50 px-3 text-base outline-none focus:border-blush"
+                        className="min-w-0 flex-1 rounded-xl bg-mist px-3 text-base text-ink outline-none focus:ring-1 focus:ring-blush"
                         aria-label="New name"
                       />
-                      <button onClick={() => setRenaming(null)} className="min-h-[44px] px-2 text-sm font-semibold text-gray-500">Cancel</button>
-                      <button onClick={saveRename} className="min-h-[44px] rounded-xl bg-blush px-4 text-sm font-semibold text-white">Save</button>
+                      <button onClick={() => setRenaming(null)} className="min-h-[44px] px-2 text-[15px] text-ink/70">Cancel</button>
+                      <button onClick={saveRename} className="min-h-[44px] rounded-full bg-blush px-4 text-[15px] font-medium text-white">Save</button>
                     </div>
                   ) : (
-                    <div className="flex gap-2 px-4 pt-3">
+                    <div className="flex gap-2">
                       <button onClick={() => setRenaming({ from: latest.exercise, to: latest.exercise })}
-                        className="min-h-[40px] rounded-xl bg-gray-100 px-3 text-sm font-semibold text-gray-700 flex items-center gap-1.5">
-                        <IconPencil size={14} /> Rename
+                        className="min-h-[36px] rounded-full border border-line px-3 text-sm text-ink flex items-center gap-1.5">
+                        <IconPencil size={13} /> Rename
                       </button>
                       <button onClick={() => toggleHidden(latest.exercise)}
-                        className="min-h-[40px] rounded-xl bg-gray-100 px-3 text-sm font-semibold text-gray-700 flex items-center gap-1.5">
-                        {isHidden ? <><IconEye /> Show in list</> : <><IconEyeOff /> Hide from list</>}
+                        className="min-h-[36px] rounded-full border border-line px-3 text-sm text-ink flex items-center gap-1.5">
+                        {isHidden ? <><IconEye size={13} /> Show in list</> : <><IconEyeOff size={13} /> Hide from list</>}
                       </button>
                     </div>
                   )}
 
-                  <ul className="divide-y divide-gray-100">
+                  <ul className="mt-2">
                     {entries.map((entry) => (
-                      <li key={entry.id} className="px-4 py-3">
+                      <li key={entry.id} className="py-2">
                         {editingId === entry.id ? (
-                          <div className="space-y-3">
+                          <div className="space-y-3 rounded-2xl bg-mist p-3">
                             <input
                               type="date"
                               value={editForm.date}
                               onChange={(e) => setEditForm({ ...editForm, date: e.target.value })}
-                              className="w-full rounded-xl border border-gray-200 bg-gray-50 p-2.5 text-base text-gray-700 outline-none"
+                              className="w-full rounded-xl bg-white p-2.5 text-base text-ink outline-none"
                               aria-label="Date"
                             />
                             <div className="grid grid-cols-3 gap-2">
                               {(["weight", "sets", "reps"] as const).map((field) => (
-                                <label key={field} className="rounded-xl border border-gray-200 bg-gray-50 p-2 text-center">
-                                  <span className="block text-xs font-semibold text-gray-500">{field === "weight" ? "kg" : field}</span>
+                                <label key={field} className="rounded-xl bg-white p-2 text-center">
+                                  <span className="block text-xs text-ink/70">{field === "weight" ? "kg" : field}</span>
                                   {field === "weight" ? (
                                     <DecimalInput value={editForm.weight} onValueChange={(v) => setEditForm((f) => ({ ...f, weight: v }))}
                                       onFocus={(e) => e.target.select()}
-                                      className="w-full bg-transparent text-center text-lg font-semibold text-gray-900 outline-none" />
+                                      className="w-full bg-transparent text-center text-xl font-light text-ink outline-none" />
                                   ) : (
                                     <input type="text" inputMode="numeric" value={editForm[field]}
                                       onFocus={(e) => e.target.select()}
@@ -751,32 +736,32 @@ export default function GymTracker() {
                                         const t = e.target.value.replace(/\D/g, "");
                                         setEditForm((f) => ({ ...f, [field]: t === "" ? "" : Number(t) }));
                                       }}
-                                      className="w-full bg-transparent text-center text-lg font-semibold text-gray-900 outline-none" />
+                                      className="w-full bg-transparent text-center text-xl font-light text-ink outline-none" />
                                   )}
                                 </label>
                               ))}
                             </div>
                             <div className="flex justify-end gap-2">
-                              <button onClick={() => setEditingId(null)} className="min-h-[44px] px-4 text-sm font-semibold text-gray-500">Cancel</button>
-                              <button onClick={() => saveEdit(entry.id)} className="min-h-[44px] rounded-xl bg-blush px-5 text-sm font-semibold text-white">Save</button>
+                              <button onClick={() => setEditingId(null)} className="min-h-[44px] px-4 text-[15px] text-ink/70">Cancel</button>
+                              <button onClick={() => saveEdit(entry.id)} className="min-h-[44px] rounded-full bg-blush px-5 text-[15px] font-medium text-white">Save</button>
                             </div>
                           </div>
                         ) : (
-                          <div className="flex items-center gap-2">
+                          <div className="flex items-center gap-1">
                             <div className="min-w-0 flex-1">
-                              <p className="text-sm text-gray-500">
+                              <p className="text-sm text-ink/70">
                                 {formatDate(entry.date)}
-                                {isToday(entry.date) && <span className="font-semibold text-blush"> · Today</span>}
+                                {isToday(entry.date) && <span className="text-blush">, today</span>}
                               </p>
-                              <p className="text-base font-medium text-gray-900 tabular-nums">{formatSet(entry)}</p>
+                              <p className="text-base text-ink">{formatSet(entry)}</p>
                             </div>
                             <button onClick={() => startEditing(entry)} aria-label="Edit entry"
-                              className="h-11 w-11 rounded-xl text-gray-400 flex items-center justify-center active:bg-gray-100">
-                              <IconPencil />
+                              className="h-11 w-11 rounded-full text-ink/50 flex items-center justify-center active:bg-mist">
+                              <IconPencil size={16} />
                             </button>
                             <button onClick={() => deleteEntry(entry.id)} aria-label="Delete entry"
-                              className="h-11 w-11 rounded-xl text-red-400 flex items-center justify-center active:bg-red-50">
-                              <IconTrash />
+                              className="h-11 w-11 rounded-full text-blush flex items-center justify-center active:bg-blush-tint">
+                              <IconTrash size={16} />
                             </button>
                           </div>
                         )}
@@ -785,25 +770,25 @@ export default function GymTracker() {
                   </ul>
                 </div>
               )}
-            </div>
+            </li>
           );
         })}
-      </div>
+      </ul>
 
-      <section className="mt-8 rounded-3xl border border-gray-200 bg-white p-5">
-        <h3 className="text-base font-semibold text-gray-900">Backup</h3>
-        <p className="mt-1 text-sm text-gray-500">
-          {lastBackup ? `Last backup ${relativeDay(lastBackup)}.` : "Not backed up yet."} Your log only lives on this phone.
+      <section className="mt-8 rounded-3xl bg-mist p-5">
+        <h3 className="text-[17px] text-ink">Backup</h3>
+        <p className="mt-1 text-[15px] text-ink/70">
+          {lastBackup ? `Last backed up ${relativeDay(lastBackup)}.` : "Not backed up yet."} Your log only lives on this phone.
         </p>
-        <div className="mt-4 grid grid-cols-2 gap-2">
-          <button onClick={backUp} className="min-h-[44px] rounded-2xl bg-blush text-sm font-semibold text-white">Back up now</button>
-          <button onClick={() => fileInputRef.current?.click()} className="min-h-[44px] rounded-2xl bg-gray-100 text-sm font-semibold text-gray-700">
+        <div className="mt-4 flex gap-2">
+          <button onClick={backUp} className="min-h-[44px] rounded-full bg-blush px-5 text-[15px] font-medium text-white">Back up now</button>
+          <button onClick={() => fileInputRef.current?.click()} className="min-h-[44px] rounded-full border border-line bg-white px-5 text-[15px] text-ink">
             Restore
           </button>
         </div>
       </section>
 
-      <button onClick={wipeData} className="mt-6 min-h-[44px] w-full text-sm font-semibold text-red-500">
+      <button onClick={wipeData} className="mt-6 min-h-[44px] w-full text-[15px] text-blush">
         Delete all data
       </button>
     </Sheet>
@@ -812,9 +797,9 @@ export default function GymTracker() {
   // ─── RENDER ─────────────────────────────────────────────────────────────────
 
   return (
-    <main className="min-h-screen bg-white text-gray-700">
+    <main className="min-h-screen bg-white text-ink">
       <input type="file" accept=".csv,text/csv" onChange={importData} ref={fileInputRef} className="hidden" />
-      <div className={`mx-auto w-full max-w-md space-y-6 px-4 pt-[calc(1.5rem+env(safe-area-inset-top))] ${selected ? "pb-36" : "pb-16"}`}>
+      <div className={`mx-auto w-full max-w-md space-y-6 px-5 pt-[calc(2rem+env(safe-area-inset-top))] ${selected ? "pb-32" : "pb-16"}`}>
         {loaded && (selected ? renderExercise() : renderHome())}
       </div>
       {logOpen && renderLog()}

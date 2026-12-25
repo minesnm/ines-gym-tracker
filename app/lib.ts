@@ -106,7 +106,7 @@ export const formatNumber = (n: number) =>
   n.toLocaleString(undefined, { maximumFractionDigits: 2 });
 
 export const formatSet = (w: Pick<Workout, "weight" | "sets" | "reps">) =>
-  `${w.weight > 0 ? `${formatNumber(w.weight)} kg · ` : ""}${w.sets} × ${w.reps}`;
+  `${w.weight > 0 ? `${formatNumber(w.weight)} kg, ` : ""}${w.sets} × ${w.reps}`;
 
 // Accepts "62.5" and "62,5" — iPhones in comma-decimal regions only show a
 // comma on the number keypad.
