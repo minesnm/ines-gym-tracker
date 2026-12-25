@@ -30,6 +30,10 @@ const KEY_HISTORY = "boutiqueGymHistory";
 const KEY_HIDDEN = "boutiqueGymHidden";
 const KEY_LAST_BACKUP = "boutiqueGymLastBackup";
 const KEY_BACKUP_SNOOZE = "boutiqueGymBackupSnooze";
+const KEY_NOTES = "boutiqueGymNotes";
+
+// One note per exercise (machine set-up, cues…), keyed by normalized name.
+export type Notes = Record<string, string>;
 
 const readJSON = <T,>(key: string, fallback: T): T => {
   try {
@@ -53,6 +57,8 @@ export const loadHistory = () => readJSON<Workout[]>(KEY_HISTORY, []);
 export const storeHistory = (h: Workout[]) => write(KEY_HISTORY, h.length ? JSON.stringify(h) : null);
 export const loadHidden = () => readJSON<string[]>(KEY_HIDDEN, []);
 export const storeHidden = (h: string[]) => write(KEY_HIDDEN, JSON.stringify(h));
+export const loadNotes = () => readJSON<Notes>(KEY_NOTES, {});
+export const storeNotes = (n: Notes) => write(KEY_NOTES, Object.keys(n).length ? JSON.stringify(n) : null);
 
 export const loadLastBackup = () => Number(readJSON<number>(KEY_LAST_BACKUP, 0)) || 0;
 export const storeLastBackup = (t: number) => write(KEY_LAST_BACKUP, String(t));
@@ -132,17 +138,20 @@ export const haptic = (p: number | number[]) => {
 
 // ─── CSV BACKUP ───────────────────────────────────────────────────────────────
 
-const CSV_HEADERS = ["Date", "Exercise", "Category", "Equipment", "Weight (kg)", "Sets", "Reps"];
+const CSV_HEADERS = ["Date", "Exercise", "Category", "Equipment", "Weight (kg)", "Sets", "Reps", "Note"];
 
 const csvField = (v: string | number) => {
   const s = String(v);
   return /[",\n;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
 
-export const toCSV = (history: Workout[]) =>
+// The exercise's note rides along on each of its rows, so a backup restores
+// notes too. Line breaks become " / " to keep one row per line.
+export const toCSV = (history: Workout[], notes: Notes = {}) =>
   [CSV_HEADERS, ...history.map((w) => [
     w.date.split("T")[0], // ISO date — reads back the same on any phone
     w.exercise, w.category, w.equipment, w.weight, w.sets, w.reps,
+    (notes[normalize(w.exercise)] ?? "").replace(/\s*\n\s*/g, " / "),
   ])]
     .map((r) => r.map(csvField).join(","))
     .join("\n");
@@ -171,16 +180,18 @@ const parseImportDate = (s: string) => {
   return isNaN(iso.getTime()) ? new Date().toISOString() : iso.toISOString();
 };
 
-export const fromCSV = (text: string): Workout[] => {
+export const fromCSV = (text: string): { workouts: Workout[]; notes: Notes } => {
+  const notes: Notes = {};
   const lines = text.replace(/\r/g, "").split("\n").filter((l) => l.trim());
-  if (lines.length < 2) return [];
+  if (lines.length < 2) return { workouts: [], notes };
   const sep = lines[0].includes(";") ? ";" : ",";
   const asCat = (v: string): Category => (CATEGORIES.includes(v as Category) ? (v as Category) : "lower");
   const asEq = (v: string): Equipment => (EQUIPMENT.includes(v as Equipment) ? (v as Equipment) : "free");
-  return lines.slice(1).flatMap((line) => {
+  const workouts = lines.slice(1).flatMap((line) => {
     const p = splitCSVLine(line, sep).map((s) => s.trim());
     if (p.length < 7) return [];
-    const [dateStr, ex, cat, eq, wt, st, rp] = p;
+    const [dateStr, ex, cat, eq, wt, st, rp, note] = p;
+    if (note && ex) notes[normalize(ex)] = note; // older backups have no Note column
     return [{
       id: crypto.randomUUID(),
       date: parseImportDate(dateStr),
@@ -192,13 +203,14 @@ export const fromCSV = (text: string): Workout[] => {
       reps: Number(rp) || 0,
     }];
   });
+  return { workouts, notes };
 };
 
 // On iPhone this opens the share sheet ("Save to Files", AirDrop, Mail…).
 // Elsewhere it downloads the file. Resolves true if the backup went through.
-export const shareBackup = async (history: Workout[]) => {
+export const shareBackup = async (history: Workout[], notes: Notes) => {
   const name = `gym-log-${new Date().toISOString().split("T")[0]}.csv`;
-  const csv = toCSV(history);
+  const csv = toCSV(history, notes);
   const file = new File([csv], name, { type: "text/csv" });
   if (navigator.canShare?.({ files: [file] })) {
     try {

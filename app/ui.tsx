@@ -199,7 +199,7 @@ export const Stepper = ({
             }}
           />
         )}
-        <span className={lg ? "text-lg text-ink/70" : "mt-1 text-sm text-ink/70"}>{unit}</span>
+        <span className={`font-medium uppercase tracking-[0.14em] text-ink/70 ${lg ? "text-sm" : "mt-1.5 text-[11px]"}`}>{unit}</span>
       </label>
       <button type="button" aria-label={`More ${label}`} className={btn} {...pressProps(1)}>
         <IconPlus size={lg ? 18 : 16} />
@@ -211,9 +211,10 @@ export const Stepper = ({
 // ─── SEGMENTED CONTROL ────────────────────────────────────────────────────────
 
 export function Segmented<T extends string>({
-  label, options, value, onChange, render,
+  label, options, value, onChange, render, accent = false,
 }: {
   label: string;
+  accent?: boolean; // selected option in blush, like the first version's muscle-group buttons
   options: T[];
   value: T;
   onChange: (v: T) => void;
@@ -230,7 +231,7 @@ export function Segmented<T extends string>({
           aria-checked={value === o}
           onClick={() => { haptic(15); onChange(o); }}
           className={`min-h-[40px] rounded-full px-2 text-[15px] transition flex items-center justify-center gap-1.5 ${
-            value === o ? "bg-white text-ink shadow-[0_0_0_1px_#E8E6EC]" : "text-ink/70"
+            value !== o ? "text-ink/70" : accent ? "bg-blush text-white" : "bg-white text-ink shadow-[0_0_0_1px_#E8E6EC]"
           }`}
         >
           {render(o)}

@@ -4,8 +4,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   beats, calculateScore, Category, categoryLabel, CATEGORIES, DAY, Equipment, EQUIPMENT,
   equipmentLabel, formatDate, formatSet, fromCSV, haptic, isToday, loadBackupSnooze, loadHidden,
-  loadHistory, loadLastBackup, normalize, relativeDay, requestPersistentStorage, shareBackup,
-  startOfDay, storeBackupSnooze, storeHidden, storeHistory, storeLastBackup, Workout,
+  loadHistory, loadLastBackup, loadNotes, normalize, Notes, relativeDay, requestPersistentStorage, shareBackup,
+  startOfDay, storeBackupSnooze, storeHidden, storeHistory, storeLastBackup, storeNotes, Workout,
 } from "./lib";
 import {
   DecimalInput, EquipmentIcon, IconBack, IconCheck, IconChevron, IconEye, IconEyeOff, IconHistory,
@@ -25,6 +25,9 @@ export default function GymTracker() {
   const [hidden, setHidden] = useState<string[]>([]);
   const [lastBackup, setLastBackup] = useState(0);
   const [backupSnooze, setBackupSnooze] = useState(0);
+  const [notes, setNotes] = useState<Notes>({});
+  // Text being typed into the open exercise's note; null = not editing.
+  const [noteDraft, setNoteDraft] = useState<string | null>(null);
 
   // The exercise being logged; null = the exercise list.
   const [selected, setSelected] = useState<string | null>(null);
@@ -57,6 +60,7 @@ export default function GymTracker() {
   useEffect(() => {
     setHistory(loadHistory());
     setHidden(loadHidden());
+    setNotes(loadNotes());
     setLastBackup(loadLastBackup());
     setBackupSnooze(loadBackupSnooze());
     setLoaded(true);
@@ -228,6 +232,7 @@ export default function GymTracker() {
       setReps(10);
     }
     setQuery("");
+    setNoteDraft(null);
     window.history.pushState({ view: "exercise" }, "");
   };
 
@@ -281,6 +286,21 @@ export default function GymTracker() {
     setEditingId(null);
   };
 
+  const updateNotes = (updated: Notes) => {
+    setNotes(updated);
+    storeNotes(updated);
+  };
+
+  const saveNote = () => {
+    if (!selected || noteDraft === null) return;
+    const key = normalize(selected);
+    const text = noteDraft.trim();
+    const rest = { ...notes };
+    delete rest[key];
+    updateNotes(text ? { ...rest, [key]: text } : rest);
+    setNoteDraft(null);
+  };
+
   const saveRename = () => {
     if (!renaming) return;
     const to = renaming.to.trim();
@@ -288,6 +308,10 @@ export default function GymTracker() {
       haptic(30);
       const from = normalize(renaming.from);
       commit(history.map((e) => (normalize(e.exercise) === from ? { ...e, exercise: to } : e)));
+      if (notes[from]) {
+        const { [from]: note, ...rest } = notes;
+        updateNotes({ ...rest, [normalize(to)]: note });
+      }
       if (hiddenSet.has(from)) {
         const updated = [...hidden.filter((h) => normalize(h) !== from), to];
         setHidden(updated);
@@ -314,7 +338,7 @@ export default function GymTracker() {
 
   const backUp = async () => {
     haptic(30);
-    if (await shareBackup(history)) {
+    if (await shareBackup(history, notes)) {
       const t = Date.now();
       setLastBackup(t);
       storeLastBackup(t);
@@ -333,7 +357,7 @@ export default function GymTracker() {
     if (!file) return;
     const reader = new FileReader();
     reader.onload = (e) => {
-      const workouts = fromCSV((e.target?.result as string) || "");
+      const { workouts, notes: importedNotes } = fromCSV((e.target?.result as string) || "");
       if (fileInputRef.current) fileInputRef.current.value = "";
       if (workouts.length === 0) { alert("Couldn't read that file. Is it a backup from this app?"); return; }
       const msg = history.length
@@ -341,6 +365,8 @@ export default function GymTracker() {
         : `Found ${workouts.length} entries. Load this backup?`;
       if (confirm(msg)) {
         commit(workouts);
+        // Older backups have no notes; keep the ones already on the phone then.
+        if (Object.keys(importedNotes).length) updateNotes(importedNotes);
         requestPersistentStorage();
         setToast({ message: `Loaded ${workouts.length} entries` });
       }
@@ -351,6 +377,7 @@ export default function GymTracker() {
   const wipeData = () => {
     if (confirm("Delete your whole log from this phone? This can't be undone.")) {
       commit([]);
+      updateNotes({});
       closeLog();
     }
   };
@@ -393,7 +420,7 @@ export default function GymTracker() {
     return (
       <section>
         <div className="mb-2.5 flex items-baseline justify-between gap-3">
-          <h2 className="text-sm text-ink/70">Last 4 weeks</h2>
+          <h2 className="text-[11px] font-medium uppercase tracking-[0.14em] text-ink/70">Last 4 weeks</h2>
           <p className="truncate text-sm text-ink/70" aria-live="polite">{heatmapInfo ?? ""}</p>
         </div>
         <div className="grid grid-cols-14 gap-1" style={{ gridTemplateColumns: "repeat(14, minmax(0, 1fr))" }}>
@@ -426,16 +453,24 @@ export default function GymTracker() {
   const renderChip = (e: Workout) => {
     const doneToday = isToday(e.date);
     const recent = !doneToday && Date.now() - new Date(e.date).getTime() <= 2 * DAY;
+    // Colour carries the status, as in the first version: solid sage = ready,
+    // pale sage = trained recently, white with a pink tick = done today.
+    const style = doneToday
+      ? "border border-line bg-white text-ink"
+      : recent
+        ? "bg-sage-tint text-sage ring-1 ring-sage-soft/50"
+        : "bg-sage-soft text-[#2F4A2B]";
     return (
       <button
         key={e.exercise}
         onClick={() => openExercise(e.exercise)}
-        className="min-h-[40px] rounded-full border border-line bg-white px-3.5 text-[15px] text-ink flex items-center gap-2 active:bg-mist transition"
+        className={`min-h-[40px] rounded-full px-3.5 text-[15px] flex items-center gap-2 active:scale-95 transition ${style}`}
       >
         {doneToday
           ? <span className="text-blush"><IconCheck size={14} /></span>
-          : <span className={`h-2 w-2 rounded-full ${recent ? "bg-sage-soft/60" : "bg-sage"}`} />}
+          : <span className="opacity-70"><EquipmentIcon eq={e.equipment} size={14} /></span>}
         {e.exercise}
+        {notes[normalize(e.exercise)] && <span className="sr-only">(has a note)</span>}
       </button>
     );
   };
@@ -527,7 +562,7 @@ export default function GymTracker() {
             if (!list.length) return null;
             return (
               <section key={cat}>
-                <h2 className="mb-2.5 text-sm text-ink/70">{categoryLabel(cat)}</h2>
+                <h2 className="mb-2.5 text-[11px] font-medium uppercase tracking-[0.14em] text-ink/70">{categoryLabel(cat)}</h2>
                 <div className="flex flex-wrap gap-2">{list.map(renderChip)}</div>
               </section>
             );
@@ -537,8 +572,8 @@ export default function GymTracker() {
         {!q && exercises.length > 0 && (
           <div className="flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-ink/70">
             <span className="flex items-center gap-1.5"><span className="text-blush"><IconCheck size={12} /></span>Done today</span>
-            <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-sage-soft/60" />Trained in the last 2 days</span>
-            <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-sage" />Ready</span>
+            <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-sage-tint ring-1 ring-sage-soft/50" />Trained in the last 2 days</span>
+            <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-sage-soft" />Ready</span>
           </div>
         )}
 
@@ -562,6 +597,51 @@ export default function GymTracker() {
 
         {history.length > 0 && !q && <div className="border-t border-line pt-5">{renderStrip()}</div>}
       </>
+    );
+  };
+
+  // ─── EXERCISE NOTE ──────────────────────────────────────────────────────────
+  // A short reminder for this exercise, e.g. the machine set-up.
+
+  const renderNote = () => {
+    if (!selected) return null;
+    const note = notes[normalize(selected)];
+    if (noteDraft !== null) {
+      return (
+        <div className="rounded-2xl bg-mist p-3">
+          <textarea
+            autoFocus
+            value={noteDraft}
+            onChange={(e) => setNoteDraft(e.target.value)}
+            maxLength={200}
+            rows={2}
+            placeholder="Seat 4, pin on hole 3, feet high"
+            aria-label="Note for this exercise"
+            className="w-full resize-none bg-transparent px-1 text-base leading-relaxed text-ink outline-none placeholder:text-ink/50"
+          />
+          <div className="mt-1 flex justify-end gap-2">
+            <button onClick={() => setNoteDraft(null)} className="min-h-[40px] px-3 text-[15px] text-ink/70">Cancel</button>
+            <button onClick={saveNote} className="min-h-[40px] rounded-full bg-blush px-4 text-[15px] font-medium text-white">Save note</button>
+          </div>
+        </div>
+      );
+    }
+    if (note) {
+      return (
+        <button
+          onClick={() => { haptic(10); setNoteDraft(note); }}
+          aria-label={`Note: ${note}. Tap to edit`}
+          className="flex w-full items-start gap-2.5 rounded-2xl border border-line px-4 py-3 text-left active:bg-mist"
+        >
+          <span className="mt-1 shrink-0 text-blush"><IconPencil size={14} /></span>
+          <span className="whitespace-pre-line text-[15px] leading-relaxed text-ink">{note}</span>
+        </button>
+      );
+    }
+    return (
+      <button onClick={() => setNoteDraft("")} className="-mt-2 min-h-[36px] text-[15px] text-blush flex items-center gap-1.5">
+        <IconPlus size={15} /> Add a note
+      </button>
     );
   };
 
@@ -595,16 +675,18 @@ export default function GymTracker() {
 
         {showDetails && (
           <div className="space-y-2">
-            <Segmented label="Muscle group" options={CATEGORIES} value={category} onChange={setCategory}
+            <Segmented label="Muscle group" accent options={CATEGORIES} value={category} onChange={setCategory}
               render={(c) => (c === "core" ? "Core" : c === "upper" ? "Upper" : "Lower")} />
             <Segmented label="Equipment" options={EQUIPMENT} value={equipment} onChange={setEquipment}
               render={(e) => <><EquipmentIcon eq={e} size={15} />{e === "free" ? "Weights" : e === "machine" ? "Machine" : "Body"}</>} />
           </div>
         )}
 
+        {renderNote()}
+
         <section className={`rounded-3xl p-5 transition-colors ${tone}`}>
           <div className="flex items-center justify-between gap-3">
-            <p className="text-sm text-ink/70">
+            <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-ink/70">
               {todayRecord ? "Today" : lastRecord ? `Last time, ${relativeDay(lastRecord.date)}` : "First time"}
             </p>
             {isPR ? (
@@ -707,6 +789,10 @@ export default function GymTracker() {
                         {isHidden ? <><IconEye size={13} /> Show in list</> : <><IconEyeOff size={13} /> Hide from list</>}
                       </button>
                     </div>
+                  )}
+
+                  {notes[key] && (
+                    <p className="mt-3 whitespace-pre-line rounded-xl bg-mist px-3 py-2 text-sm leading-relaxed text-ink">{notes[key]}</p>
                   )}
 
                   <ul className="mt-2">
