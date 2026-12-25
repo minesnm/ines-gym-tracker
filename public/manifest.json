@@ -1,4 +1,4 @@
-{
+﻿{
   "short_name": "Gym",
   "name": "Gym Tracker",
   "description": "A minimalist, private workout and progression tracker.",
@@ -17,6 +17,6 @@
   ],
   "start_url": "/",
   "display": "standalone",
-  "theme_color": "#E8B4B8",
+  "theme_color": "#FFFFFF",
   "background_color": "#FFFFFF"
 }
